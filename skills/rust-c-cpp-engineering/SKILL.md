@@ -43,3 +43,9 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 - Pin ABI explicitly (`#[repr(C)]`, `extern "C"`, fixed-width scalars, explicit pointer + length pairs).
 - Never let a Rust panic unwind across an `extern "C"` boundary (`catch_unwind` or abort).
 - Document ownership across every FFI call: who allocates, who frees, and whether borrowed pointers remain valid only for the duration of the call.
+
+## Boundary & Stop Conditions
+
+- **Out of boundary**: Language-level tool checks (`clippy`, `clangd`, `godbolt`) do not verify hardware errata, analog bus behavior, or cross-thread protocol liveness alone.
+- **Forbidden wrong defaults**: Never guess crate APIs/feature flags from memory (`docs_rs`), write `unsafe` without a `// SAFETY:` invariant, use `volatile` for thread sync, or add ad-hoc compiler-loop test scripts.
+- **Fail-closed stop**: Stop and emit `[BLOCKED_MISSING_PREREQ]` when target cross-compilers/sanitizers are absent (`[Unverified Target Branch]`), or `[BLOCKED_SPEC_UNANCHORED]` when ABI/FFI ownership contracts are undefined.

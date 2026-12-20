@@ -70,3 +70,9 @@ Keep concurrent CI runners, multi-agent workers, and parallel test shards mutual
 - **Pure-software default vs. locked HIL benches**: Keep default `CTest`/`nextest` suites `100%` boardless and parallel-safe. Guard physical HIL/live-bench scripts (serial, USB, VHCI, debug probes) with an exclusive host-wide OS file lock (`<temp>/hil_<target_id>.lock` recording owner PID + bounded wait timeout), combined with `Baseline-Delta` teardown and `ResetRun`.
 - **Isolated worker trees & output dirs**: Parallel writing workers use separate worktrees (`Workspace: "share"|"branch"`) and distinct build/target/model-checker output directories (including OS-temp `-metadir` for TLC) so concurrent builds never overwrite artifacts or pollute `git status`.
 - **No orphan daemons holding resources**: Always terminate spawned peer/bridge child processes inside `try/finally` and drain pipes via `communicate()` so failed assertions never leave background processes holding ports or hardware handles.
+
+## Boundary & Stop Conditions
+
+- **Out of boundary**: Host SIL/DST/QEMU cannot model real EMI, brown-out resets, crystal drift, unmodeled peripheral errata, or analog signal-integrity ringing.
+- **Forbidden wrong defaults**: Never replace missing real hardware/fuzzers with mocks claiming silicon sign-off, use hardcoded ports/paths in parallel tests, run global `all` teardown, or skip HIL OS file locks.
+- **Fail-closed stop**: Clearly label simulated vs. silicon-only gaps; emit `[BLOCKED_MISSING_PREREQ]` when required emulators/targets/locks are unavailable, and `[OUT_OF_BOUNDARY]` for physical phenomena requiring bench capture.
