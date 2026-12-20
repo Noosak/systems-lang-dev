@@ -1,0 +1,16 @@
+venvs/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+node_modules/
+dist/
+build/
+*.token
+.gitea_token
+*.key
+*.pem
+.env
+.env.*
+mcp_config.json
+mcp_config.local.json
