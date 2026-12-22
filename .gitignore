@@ -14,3 +14,4 @@ build/
 .env.*
 mcp_config.json
 mcp_config.local.json
+.serena/

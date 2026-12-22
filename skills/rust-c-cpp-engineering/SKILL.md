@@ -14,14 +14,28 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 
 ## Rust engineering standards
 
-- **Verification loop & build-matrix coverage**: Run `cargo check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` (plus `cargo miri test` for isolated `unsafe` logic when available). Also verify `--no-default-features --all-targets` builds (gating feature-coupled tests/examples via `required-features` in `Cargo.toml`) and type-check non-host OS conditional branches via `cargo check --target <triple>` whenever modifying multi-target code (or disclose uncompiled branches explicitly as `[Unverified Target Branch]`).
-- **Cohesion-first modularity (anti-shallow-split)**: Define module boundaries by single capability and private state ownership (`1 capability <-> 1 deep module`, `1 backend <-> 1 file`), never by arbitrary line-count caps; extract large inline `#[cfg(test)]` blocks or zero-leak stateless wire codecs first, and never split a cohesive state machine into `pub(super)` / `pub(in ...)` field bags or `>= 8`-argument free helpers.
-- **Standardized Rust test runner & declarative harnesses**: Check in `.config/nextest.toml` with explicit per-test `slow-timeout` / `terminate-after` and leak detection (`cargo nextest run`, falling back cleanly to `cargo test --locked` when `cargo-nextest` is absent); replace repetitive copy-pasted `#[test]` permutations with declarative table-driven scenario macros and `proptest` / `loom` property harnesses; provide a single deterministic project gate script (`CheckOnly` / `Fast` / `Full`) so low-context execution threads run standard gates without improvising flag combinations.
-- **Metamorphic & cross-peer loopback verification (anti-mock-drift)**: Prefer `final_state(unbatched) == final_state(coalesced/chunked)` metamorphic properties and live localhost loopback against real compiled C/Rust peer binaries over call-count mocks (`mockall`) or snapshot `--accept` workflows, and avoid `#[cfg(loom)]` production source pollution unless testing an isolated self-contained lock-free primitive crate.
+- **Verification loop & build-matrix coverage**:
+  - Run `cargo check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` (plus `cargo miri test` for isolated `unsafe` logic when available).
+  - Verify `--no-default-features --all-targets` builds, gating feature-coupled tests/examples via `required-features` in `Cargo.toml`.
+  - Type-check non-host OS conditional branches via `cargo check --target <triple>` whenever modifying multi-target code, or disclose uncompiled branches explicitly as `[Unverified Target Branch]`.
+- **Cohesion-first modularity (anti-shallow-split)**:
+  - Define module boundaries by single capability and private state ownership (`1 capability <-> 1 deep module`, `1 backend <-> 1 file`), never by arbitrary line-count caps.
+  - Extract large inline `#[cfg(test)]` blocks or zero-leak stateless wire codecs first.
+  - Never split a cohesive state machine into `pub(super)` / `pub(in ...)` field bags or `>= 8`-argument free helpers.
+- **Standardized Rust test runner & declarative harnesses**:
+  - Check in `.config/nextest.toml` with explicit per-test `slow-timeout` / `terminate-after` and leak detection (`cargo nextest run`, falling back cleanly to `cargo test --locked` when `cargo-nextest` is absent).
+  - Replace repetitive copy-pasted `#[test]` permutations with declarative table-driven scenario macros and `proptest` / `loom` property harnesses.
+  - Provide a single deterministic project gate script (`CheckOnly` / `Fast` / `Full`) so low-context execution threads run standard gates without improvising flag combinations.
+- **Metamorphic & cross-peer loopback verification (anti-mock-drift)**:
+  - Prefer `final_state(unbatched) == final_state(coalesced/chunked)` metamorphic properties and live localhost loopback against real compiled C/Rust peer binaries over call-count mocks (`mockall`) or snapshot `--accept` workflows.
+  - Avoid `#[cfg(loom)]` production source pollution unless testing an isolated self-contained lock-free primitive crate.
 - **Unsafe discipline**: Minimize `unsafe` scope to narrow, auditable helpers. Every `unsafe` block must carry a `// SAFETY:` comment naming the exact invariant upheld and why callers cannot violate it.
 - **Error & panic hygiene**: Use structured errors (`thiserror` in libraries, contextual errors at binary boundaries). Never use `.unwrap()` or `.expect()` on untrusted input, I/O, or runtime-recoverable paths.
 - **Type modeling**: Use newtypes and enums (`struct SlotId(u16)`, explicit state enums) so invalid states cannot compile.
 - **Hot-path performance**: Avoid hidden heap allocations (`Vec`/`String` cloning, `format!`) inside packet/frame loops; reuse pre-allocated buffers/slots and verify with real benchmarks (`benchmark-checklist`).
+- **Async cancellation & wakeup scoping**:
+  - Use level-triggered monotonic cancellation (`watch` or `CancellationToken`) rather than edge-triggered `Notify` for shutdown/cancel state so waiters cannot miss a prior transition.
+  - When awaiting edge-triggered `Notify`, scope `pin!(notify.notified())` to the minimal `{ ... }` block so a cancelled wait future cannot linger across subsequent `.await` points and steal a FIFO wakeup.
 
 ## C / C++ engineering standards
 
@@ -32,10 +46,16 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
   - Guard against signed integer overflow, shift-width UB, and unchecked buffer lengths.
 - **Resource lifetime**: Use RAII in C++ and deterministic single-exit `goto cleanup` unwind labels in C.
 - **Concurrency vs MMIO**: `volatile` is strictly for hardware MMIO registers or signal flags — never use `volatile` for thread/core synchronization. Use C11 `<stdatomic.h>` / C++ `<atomic>` with explicit memory ordering.
-- **Explicit instance contexts & deterministic reset**: Encapsulate mutable subsystem state inside explicit instance context structs rather than scattering cross-file mutable `extern` globals or function-local statics, and cover stateful drivers/transports with multi-cycle re-init regression tests (`init -> active workload -> teardown -> re-init`) under `-Wall -Wextra -Werror -fsanitize=address,undefined`.
+- **Explicit instance contexts & deterministic reset**:
+  - Encapsulate mutable subsystem state inside explicit instance context structs rather than scattering cross-file mutable `extern` globals or function-local statics.
+  - Cover stateful drivers/transports with multi-cycle re-init regression tests (`init -> active workload -> teardown -> re-init`) under `-Wall -Wextra -Werror -fsanitize=address,undefined`.
 - **Sanitizers & warnings**: Build host tests with `-Wall -Wextra -Werror` and run `-fsanitize=address,undefined` whenever refactoring pointer/buffer/parser logic.
-- **Standardized `CMake + Ninja + CTest` test runner (ban ad-hoc compiler scripts)**: Build and execute all host C/C++ unit and SIL suites through `CMakeLists.txt` + `enable_testing()` + `CTest` (`cmake -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` + `ctest --output-on-failure -j`) across Windows and POSIX/Linux — **never** via hand-rolled `.sh` or `.ps1` compiler loops.
-- **Sanitizer presets & `OBJECT` library deduplication**: Expose CMake sanitizer presets (`none`, `asan_ubsan`, `tsan` for multi-thread `<stdatomic.h>` handoffs, and dual-mode `libFuzzer` `-runs=N` targets with standalone deterministic PRNG fallback for non-fuzzer toolchains). Group shared production `.c` files into CMake `OBJECT` libraries by identical compile-definition tuples so sources compile once without archive weak-symbol drift across COFF/ELF linkers.
+- **Standardized `CMake + Ninja + CTest` test runner (ban ad-hoc compiler scripts)**:
+  - Build and execute all host C/C++ unit and SIL suites through `CMakeLists.txt` + `enable_testing()` + `CTest` (`cmake -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` + `ctest --output-on-failure -j`).
+  - Run this unified path across Windows and POSIX/Linux — **never** via hand-rolled `.sh` or `.ps1` compiler loops.
+- **Sanitizer presets & `OBJECT` library deduplication**:
+  - Expose CMake sanitizer presets: `none`, `asan_ubsan`, `tsan` (for multi-thread `<stdatomic.h>` handoffs), and dual-mode `libFuzzer` `-runs=N` targets with standalone deterministic PRNG fallback for non-fuzzer toolchains.
+  - Group shared production `.c` files into CMake `OBJECT` libraries by identical compile-definition tuples so sources compile once without archive weak-symbol drift across COFF/ELF linkers.
 - **Pure-C11 `NDEBUG`-immune test macros**: Use pure-C11 auto-registering single-header frameworks (`utest.h` or `Unity`) for C11 code so tests compile as genuine C11 (`-std=c11`, never compiled as C++ under `GoogleTest`/`Catch2` where `_Atomic`, designated initializers, and `void *` rules diverge), and never rely on `<assert.h>` `assert(...)` in tests.
 
 ## Rust <-> C/C++ FFI boundaries
@@ -43,6 +63,9 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 - Pin ABI explicitly (`#[repr(C)]`, `extern "C"`, fixed-width scalars, explicit pointer + length pairs).
 - Never let a Rust panic unwind across an `extern "C"` boundary (`catch_unwind` or abort).
 - Document ownership across every FFI call: who allocates, who frees, and whether borrowed pointers remain valid only for the duration of the call.
+- **Async kernel I/O completion drain**:
+  - Once an OS async operation returns `PENDING`, drain completion on EVERY exit path—including error, cancellation, timeout, and `Drop`—before freeing, reusing, or unpinning buffers or control structs (e.g., blocking `GetOverlappedResult(..., TRUE)` after `CancelIoEx`, or reaping submitted `io_uring` CQEs).
+  - If the I/O races cancellation and completes successfully, propagate the real completion status and byte count instead of discarding them as cancelled or timed out.
 
 ## Boundary & Stop Conditions
 
