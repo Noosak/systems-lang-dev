@@ -56,6 +56,8 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 - **Sanitizer presets & `OBJECT` library deduplication**:
   - Expose CMake sanitizer presets: `none`, `asan_ubsan`, `tsan` (for multi-thread `<stdatomic.h>` handoffs), and dual-mode `libFuzzer` `-runs=N` targets with standalone deterministic PRNG fallback for non-fuzzer toolchains.
   - Group shared production `.c` files into CMake `OBJECT` libraries by identical compile-definition tuples so sources compile once without archive weak-symbol drift across COFF/ELF linkers.
+- **CMake `-D` silent fallback trap**: CMake silently ignores unknown or misspelled `-D` variables and falls back to defaults (e.g., running `none` instead of `tsan` with `EXIT=0`). Verify active flags in `CMakeCache.txt` or by exact expected test counts (and run documented commands verbatim) rather than trusting exit code alone.
+- **Compile-time isolation of dev/test symbols**: Strip test keys, dev provisioning hooks, and debug backdoors from release binaries via compile-time guards (`#if DEV_MODE` / `#[cfg(feature = "...")]`), never runtime `if` branches, and verify absence via release symbol-table scans.
 - **Pure-C11 `NDEBUG`-immune test macros**: Use pure-C11 auto-registering single-header frameworks (`utest.h` or `Unity`) for C11 code so tests compile as genuine C11 (`-std=c11`, never compiled as C++ under `GoogleTest`/`Catch2` where `_Atomic`, designated initializers, and `void *` rules diverge), and never rely on `<assert.h>` `assert(...)` in tests.
 
 ## Rust <-> C/C++ FFI boundaries
