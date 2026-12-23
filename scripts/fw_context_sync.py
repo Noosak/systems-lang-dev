@@ -202,7 +202,12 @@ def acquire_lock(lock_path: Path, dirty_path: Path) -> bool:
     return False
 
 
-def setup_repo(repo_root: Path, include_dirs: list[str], embed_model: str | None) -> int:
+def setup_repo(
+    repo_root: Path,
+    cc_arg: Path | None,
+    include_dirs: list[str],
+    embed_model: str | None,
+) -> int:
     """Configure .git/info/exclude, non-blocking post-commit hook, and .fw-context/local.toml."""
     git_dir = repo_root / ".git"
     if not git_dir.is_dir():
@@ -230,7 +235,9 @@ def setup_repo(repo_root: Path, include_dirs: list[str], embed_model: str | None
         if hook.is_file() and HOOK_MARKER not in hook.read_text(encoding="utf-8", errors="replace"):
             print(f"[WARN] Existing custom post-commit hook at {hook}; not overwriting")
         else:
+            cc_flag = f' --cc "{cc_arg.resolve().as_posix()}"' if cc_arg else ""
             inc_arg = f" --include-dirs {','.join(include_dirs)}" if include_dirs else ""
+            emb_arg = f' --embed-model "{embed_model}"' if embed_model else ""
             py_posix = Path(sys.executable).resolve().as_posix()
             script_posix = Path(__file__).resolve().as_posix()
             repo_posix = repo_root.resolve().as_posix()
@@ -240,7 +247,7 @@ def setup_repo(repo_root: Path, include_dirs: list[str], embed_model: str | None
                 "CHANGED=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null "
                 "| grep -E '\\.(c|h|cc|cpp|hpp)$|CMakeLists\\.txt$|sdkconfig|Kconfig')\n"
                 "[ -z \"$CHANGED\" ] && exit 0\n"
-                f"\"{py_posix}\" -B \"{script_posix}\" --repo \"{repo_posix}\"{inc_arg} >/dev/null 2>&1 &\n"
+                f"\"{py_posix}\" -B \"{script_posix}\" --repo \"{repo_posix}\"{cc_flag}{inc_arg}{emb_arg} >/dev/null 2>&1 &\n"
             )
             hook.parent.mkdir(parents=True, exist_ok=True)
             hook.write_text(body, encoding="utf-8", newline="\n")
@@ -290,6 +297,9 @@ def run_sync_once(
 
     dst_cc = repo_root / ".fw-context" / "compile_commands_clean.json"
     kept, total = clean_compile_commands(src_cc, dst_cc, repo_root, include_dirs)
+    if kept == 0:
+        print(f"[ERROR] 0/{total} TUs matched --include-dirs for {src_cc}; refusing to wipe existing index", file=sys.stderr)
+        return 2
     backend, models = probe_embed_backend()
     if backend == "none" and ensure_lms and shutil.which("lms"):
         subprocess.run(["lms", "daemon", "up"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -328,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = a.repo.resolve()
     inc = [d.strip() for d in a.include_dirs.split(",") if d.strip()]
     if a.setup:
-        setup_repo(repo, inc, a.embed_model)
+        setup_repo(repo, a.cc, inc, a.embed_model)
 
     lock_path = repo / ".fw-context" / ".sync.lock"
     dirty_path = repo / ".fw-context" / ".sync.dirty"

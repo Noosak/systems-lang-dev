@@ -92,7 +92,7 @@ class TestFwContextSync(unittest.TestCase):
             repo = Path(td)
             subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean_env)
             # First setup: installs exclude, hook, and local.toml
-            rc = fcs.setup_repo(repo, ["main"], None)
+            rc = fcs.setup_repo(repo, None, ["main"], None)
             self.assertEqual(rc, 0)
             excl = (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
             self.assertEqual(excl.count(".fw-context/"), 1)
@@ -102,14 +102,14 @@ class TestFwContextSync(unittest.TestCase):
             self.assertTrue((repo / ".fw-context" / "local.toml").is_file())
 
             # Second setup: idempotent exclude
-            fcs.setup_repo(repo, ["main"], None)
+            fcs.setup_repo(repo, None, ["main"], None)
             excl2 = (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
             self.assertEqual(excl2.count(".fw-context/"), 1)
 
             # Custom core.hooksPath: must not create/clobber .git/hooks/post-commit
             hook.unlink()
             subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True, env=clean_env)
-            fcs.setup_repo(repo, ["main"], None)
+            fcs.setup_repo(repo, None, ["main"], None)
             self.assertFalse(hook.exists())
 
 
