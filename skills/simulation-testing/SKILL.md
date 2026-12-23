@@ -34,8 +34,10 @@ For async/event-driven state machines, retry logic, and transport protocols:
 - **Cross-peer zero-mock loopback co-simulation**:
   - When a host/client protocol stack pairs with a firmware/daemon peer that already compiles for host SIL, build a lightweight headless SIL peer executable bound to an ephemeral localhost UDP/TCP/pipe endpoint (`127.0.0.1:0` printing the bound port on stdout).
   - Drive real client <-> real peer sessions end-to-end without mocks to prevent cross-repo wire/credit/state drift.
-- **Metamorphic equivalence for coalescing, batching & chunking**: For request coalescers, pipelined batchers, and segmented transfer engines, assert `final_state(unbatched_1_by_1) == final_state(coalesced_or_chunked)` across seeded operation streams and randomized MTU/window splits instead of maintaining multi-thousand-line static test permutations.
-- **Dynamic handshake echo (no symmetric constant shortcuts)**: Derive negotiated session parameters (window depth, frame/packet limits, initial sequence, epoch) dynamically from the peer's wire offer/confirm frames rather than hardcoding matching constants on both sides, so clamping and downgrade mismatches fail in DST before live integration.
+- **Metamorphic equivalence for coalescing, batching & chunking**:
+  - For request coalescers, pipelined batchers, and segmented transfer engines, assert `final_state(unbatched_1_by_1) == final_state(coalesced_or_chunked)` across seeded operation streams and randomized MTU/window splits instead of static test permutations.
+- **Dynamic handshake echo (no symmetric constant shortcuts)**:
+  - Derive negotiated session parameters (window depth, frame/packet limits, initial sequence, epoch) dynamically from the peer's wire offer/confirm frames rather than hardcoding matching constants on both sides, so clamping and downgrade mismatches fail in DST before live integration.
 - **Read-back assertions for kernel-quantized attributes**:
   - Assert `set(requested) -> expected = get() -> assert restored == expected` instead of comparing restored state against the raw requested value.
   - Account for OS schedulers and sockets quantizing timeouts and buffer sizes differently across platforms (e.g., jiffy/tick rounding or kernel buffer double-booking).
