@@ -10,7 +10,7 @@ Portable AI coding agent plugin covering Rust, C, and C++ systems engineering pl
 
 ## Optional Local MCP Setup
 
-Local `mcp_config.json` and `venvs/` are intentionally gitignored. Configure MCP servers locally using placeholders such as `<path-to-venv-python>` and `<path-to-launcher>` without committing machine-specific paths.
+Local `mcp_config.json` and `venvs/` are intentionally gitignored. Configure MCP servers (`serena`, `fw_context` for `compile_commands.json` build-aware C/C++ firmware indexing, `docs_rs`, `compiler_explorer`) locally using placeholders such as `<path-to-venv-python>` and `<path-to-launcher>` without committing machine-specific paths.
 
 ## Verification
 

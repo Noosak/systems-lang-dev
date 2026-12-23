@@ -1,8 +1,8 @@
 {
   "name": "systems-lang-dev",
   "displayName": "Systems Lang, Compiler & Simulation",
-  "version": "1.1.0",
-  "description": "MCP servers (Serena LSP semantic index for Rust/C/C++, Compiler Explorer/Godbolt, docs.rs/crates.io) and companion skills for Rust/C/C++ engineering and SIL/DST/HIL simulation and harness verification. (Architecture and production-readiness skills live in architecture-review.)",
+  "version": "1.2.0",
+  "description": "MCP servers (Serena LSP semantic index for Rust/C/C++, fw_context compile_commands.json firmware index, Compiler Explorer/Godbolt, docs.rs/crates.io) and companion skills for Rust/C/C++ engineering and SIL/DST/HIL simulation and harness verification. (Architecture and production-readiness skills live in architecture-review.)",
   "author": "Noosak",
   "repository": "https://github.com/Noosak/systems-lang-dev"
 }
