@@ -10,8 +10,9 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 1. **Semantic symbol navigation (`serena` MCP — `rust-analyzer` + `clangd`)**: Prefer symbol definitions, references, and type-aware navigation over blind text grep when exploring or refactoring multi-file Rust, C, or C++ projects.
 2. **Rust crate APIs & versions (`docs_rs` MCP)**: Check exact crate versions, trait bounds, feature flags, and module paths on `crates.io` / `docs.rs` instead of relying on memory.
 3. **Assembly & compiler codegen (`compiler_explorer` MCP -> `godbolt.org`)**: When optimizing hot paths, checking whether abstractions inline away, verifying SIMD/branchless codegen, or comparing `rustc`/`gcc`/`clang`/cross-compilers, compile the snippet and inspect real assembly/LLVM IR.
-4. **Embedded C/C++ build-aware context (`fw_context` MCP, if enabled)**: For `#ifdef`-heavy firmware trees, use `compile_commands.json` semantic indexing to verify active preprocessor branches.
-   - Keep the index fresh without polluting repo build scripts: after editing indexed `.c/.h` files, run `reindex_file(..., with_analysis=False)` for fast incremental updates; if a build changes `compile_commands.json` (`CMakeLists.txt`/`sdkconfig`/added or removed sources) or `fw_context` reports `not current`, trigger a background `fw-context index` (and fall back to live `serena` LSP while it finishes) rather than reverting to bulk `grep`/`read_file` scans.
+4. **Embedded C/C++ build-aware context (`fw_context` MCP, if enabled)**: For `#ifdef`-heavy firmware/OS trees, use `compile_commands.json` semantic indexing to verify active preprocessor branches.
+   - Keep target repos unpolluted: onboard a repo once with `<plugin>/scripts/fw_context_sync.py --repo <dir> --setup` (strips GCC-only flags, probes local LM Studio/Ollama with fail-soft `--no-embeddings`, and installs a non-blocking local `post-commit` hook in `.git/hooks/`).
+   - Never call `reindex_file` per file during batch edits; only run a single `reindex_file(..., with_analysis=False)` if an intra-session query hits `stale` on a just-edited symbol. On `not current` or unindexed trees, fall back to live `serena` LSP instead of bulk `grep`/`read_file` scans; always anchor `semantic_search` hits via `lookup_symbol`/`find_callers` + `read_file`.
 
 ## Rust engineering standards
 

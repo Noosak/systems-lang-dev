@@ -7,6 +7,7 @@ Portable AI coding agent plugin covering Rust, C, and C++ systems engineering pl
 - `skills/rust-c-cpp-engineering`: LSP-guided navigation, FFI boundaries, memory/concurrency safety, Compiler Explorer assembly checks, and static analysis.
 - `skills/simulation-testing`: Boardless SIL closed-loop plant/FSM testing, DST fault injection, fuzzing/Miri, QEMU/`native_sim`, and live-hardware E2E/HIL test harness checks (resource conservation, target reset teardown, brown-out bisection).
 - `scripts/launch_serena.py`: Portable wrapper that prepends optional `SERENA_EXTRA_PATH` and `~/.cargo/bin` before launching Serena LSP MCP.
+- `scripts/fw_context_sync.py`: Portable compile-database cleaner, local LM Studio/Ollama fail-soft probe, and non-invasive `.git/hooks/post-commit` sync helper for `fw-context`.
 
 ## Optional Local MCP Setup
 
