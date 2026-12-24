@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 
-extra_paths: list[str] = []
+extra_paths: list[str] = [str(Path(sys.executable).resolve().parent)]
 
 env_extra = os.environ.get("SERENA_EXTRA_PATH", "")
 if env_extra:
@@ -33,7 +33,6 @@ sys.argv = [
     "--enable-web-dashboard", "false",
     "--open-web-dashboard", "false",
     "--enable-gui-log-window", "false",
-    "--project-from-cwd",
 ] + sys.argv[1:]
 
 top_level()

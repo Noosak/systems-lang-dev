@@ -7,7 +7,7 @@ description: "Rust systems engineering pitfalls and MCP workflow (Serena rust-an
 
 ## MCP Tools & Reading Discipline
 
-- **Semantic navigation (`serena` MCP)**: Find all callers/references across files before editing shared symbols; do not read large source files whole without line ranges.
+- **Semantic navigation (`serena` MCP)**: Call `activate_project` on the workspace root containing `Cargo.toml` first; both during read-only audits and before editing shared symbols, use `get_symbols_overview` and `find_referencing_symbols` to map structure and callers across crates, then read exact line ranges (do not read large source files whole).
 - **Crate APIs (`docs_rs` MCP)**: Check exact crate versions, feature flags, and module paths on `docs.rs` instead of guessing from memory.
 - **Codegen (`compiler_explorer` MCP)**: Verify inlining, SIMD, or branchless assembly directly when optimizing hot paths.
 

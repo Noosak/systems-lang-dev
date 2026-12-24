@@ -9,7 +9,7 @@ description: "C and C++ systems/firmware engineering pitfalls and MCP workflow (
 
 - **Build-aware context (`fw_context` MCP)**: Run `<plugin>/scripts/fw_context_sync.py --repo <dir> --setup` once per repo to build the index and install the local `post-commit` hook. Before dispatching `gate-auditor` after batch edits, run `fw_context_sync.py` once (in parallel with final tests) so the auditor gets an up-to-date index; never call `reindex_file` per file.
 - **LSP & codegen (`serena` / `compiler_explorer` MCP)**: Use `serena` on unindexed trees and `compiler_explorer` to verify cross-compiler assembly/inlining.
-- **Targeted reads & callers**: Do not read large source files whole without line ranges; jump to exact line windows when symbol names are known, and check all callers via `fw_context` / `serena` before editing shared symbols.
+- **Targeted reads & callers**: Do not read large source files whole without line ranges; both during read-only audits and before editing shared symbols, map structure and callers via `fw_context` / `serena` (`activate_project` on the repo root first) and then read exact line windows.
 
 ## High-Risk Pitfalls
 
