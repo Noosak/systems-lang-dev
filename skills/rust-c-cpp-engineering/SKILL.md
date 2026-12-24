@@ -11,8 +11,9 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 2. **Rust crate APIs & versions (`docs_rs` MCP)**: Check exact crate versions, trait bounds, feature flags, and module paths on `crates.io` / `docs.rs` instead of relying on memory.
 3. **Assembly & compiler codegen (`compiler_explorer` MCP -> `godbolt.org`)**: When optimizing hot paths, checking whether abstractions inline away, verifying SIMD/branchless codegen, or comparing `rustc`/`gcc`/`clang`/cross-compilers, compile the snippet and inspect real assembly/LLVM IR.
 4. **Embedded C/C++ build-aware context (`fw_context` MCP, if enabled)**: For `#ifdef`-heavy firmware/OS trees, use `compile_commands.json` semantic indexing to verify active preprocessor branches.
-   - Keep target repos unpolluted: onboard a repo once with `<plugin>/scripts/fw_context_sync.py --repo <dir> --setup` (strips GCC-only flags, probes local LM Studio/Ollama with fail-soft `--no-embeddings`, and installs a non-blocking local `post-commit` hook in `.git/hooks/`).
-   - Before dispatching `gate-auditor` after batch edits, run one full `fw_context_sync.py` pass (with embeddings, in parallel with final native tests) so the auditor gets a clean, zero-warning index and `post-commit` becomes a no-op; never call `reindex_file` per file. Use `serena` LSP on unindexed trees, and always anchor `semantic_search` hits via `lookup_symbol`/`find_callers` + `read_file`.
+   - Run `<plugin>/scripts/fw_context_sync.py --repo <dir> --setup` once per repo to build the index and install the local `post-commit` hook.
+   - Before dispatching `gate-auditor` after batch edits, run `fw_context_sync.py` once (in parallel with final tests) so the auditor gets an up-to-date index; never call `reindex_file` per file.
+   - Do not read large source files whole without line ranges: jump to exact line windows when symbol names are known, and use `fw_context` / `serena` to list all callers before editing shared symbols.
 
 ## Rust engineering standards
 
