@@ -53,10 +53,10 @@ Run these checks directly via CLI toolchain invocations:
   - ESP-IDF: host-native Linux/POSIX target (`idf.py --preview set-target linux`) or host CMake test builds with Unity/CMock stubs.
 - **Memory safety & fuzzing**:
   - C/C++: `clang`/`gcc` with `-fsanitize=address,undefined` for host SIL tests; `-fsanitize=fuzzer,address,undefined` for untrusted wire/frame parsers.
-  - Rust: `cargo miri test` (for `unsafe` / pointer / bit-level soundness) and `cargo test` with `proptest` / `loom`.
+  - Rust: `cargo miri test` (for `unsafe` / pointer / bit-level soundness) and `cargo test` with `proptest` (reserve `loom` for isolated lock-free primitive crates).
 - **Build-integrated dual-language SIL/DST test runners**:
   - C/C++ host SIL/DST: drive suites through `CMake + Ninja + CTest` (shared static core + `target_compile_definitions` variant targets + `-fsanitize=address,undefined` presets + pure-C11 `utest.h`/`Unity` assertions), retiring ad-hoc `.sh`/`.ps1` compiler-loop runners.
-  - Rust protocol/state-machine DST: drive suites through `cargo nextest` (`.config/nextest.toml` process/timeout isolation, with `cargo test --locked` fallback) + declarative table macros + `proptest`/`loom` seeded replay.
+  - Rust protocol/state-machine DST: drive suites through `cargo nextest` (`.config/nextest.toml` process/timeout isolation, with `cargo test --locked` fallback) + declarative table macros + `proptest` seeded replay (use `loom` only on isolated lock-free primitive crates).
 - **Dual-mode `libFuzzer` + `TSan` CTest gates**:
   - Compile `LLVMFuzzerTestOneInput` ingress-parser targets in two modes: `-fsanitize=fuzzer,address,undefined` with bounded `-runs=N` corpus replay inside standard `ctest` gates, plus a standalone deterministic PRNG byte-mutator fallback when built without `libFuzzer`.
   - Pair `ASan+UBSan` with a `-fsanitize=thread` (`TSan`) CTest preset driving real multi-thread producer/consumer contention across `<stdatomic.h>` / SPSC / actor handoffs.

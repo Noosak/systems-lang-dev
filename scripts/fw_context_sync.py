@@ -87,7 +87,8 @@ def clean_compile_commands(
             item["arguments"] = _strip_gcc_flags([str(a) for a in item["arguments"]])
         elif isinstance(item.get("command"), str):
             toks = shlex.split(item["command"], posix=(os.name != "nt"))
-            item["command"] = " ".join(_strip_gcc_flags(toks))
+            kept_toks = _strip_gcc_flags(toks)
+            item["command"] = " ".join(kept_toks) if os.name == "nt" else shlex.join(kept_toks)
         cleaned.append(item)
 
     dst_cc.parent.mkdir(parents=True, exist_ok=True)
@@ -247,7 +248,9 @@ def setup_repo(
                 "CHANGED=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null "
                 "| grep -E '\\.(c|h|cc|cpp|hpp)$|CMakeLists\\.txt$|sdkconfig|Kconfig')\n"
                 "[ -z \"$CHANGED\" ] && exit 0\n"
-                f"\"{py_posix}\" -B \"{script_posix}\" --repo \"{repo_posix}\"{cc_flag}{inc_arg}{emb_arg} >/dev/null 2>&1 &\n"
+                f"mkdir -p \"{repo_posix}/.fw-context\"\n"
+                f"\"{py_posix}\" -B \"{script_posix}\" --repo \"{repo_posix}\"{cc_flag}{inc_arg}{emb_arg} "
+                f">\"{repo_posix}/.fw-context/last_sync.log\" 2>&1 &\n"
             )
             hook.parent.mkdir(parents=True, exist_ok=True)
             hook.write_text(body, encoding="utf-8", newline="\n")
@@ -309,6 +312,11 @@ def run_sync_once(
     has_embed = backend != "none" and (
         (embed_model in models) if embed_model else any("embed" in m.lower() for m in models)
     )
+    if not has_embed:
+        print(
+            "[NOTICE] Local embedding server (127.0.0.1:1234 / 11434) unavailable or model missing — "
+            "degrading to AST-only (--no-embeddings). Start headless when needed: lms daemon up && lms server start"
+        )
     emb_flag = "--embeddings" if has_embed else "--no-embeddings"
     cmd = [fw_bin or "fw-context", "index", "--project", str(repo_root), "--no-analyze", emb_flag, str(dst_cc)]
     print(f"[SYNC] kept={kept}/{total} TUs | backend={backend} | mode={emb_flag}")
