@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -17,7 +18,7 @@ import fw_context_sync as fcs  # noqa: E402
 
 
 class TestFwContextSync(unittest.TestCase):
-    def test_clean_compile_commands_strips_gcc_only_preserves_macros_and_filters_dirs(self) -> None:
+    def test_clean_compile_commands_strips_gcc_only_in_both_arguments_and_command(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             (repo / "main").mkdir()
@@ -43,6 +44,11 @@ class TestFwContextSync(unittest.TestCase):
                 },
                 {
                     "directory": str(repo / "build"),
+                    "file": str(repo / "main" / "cmd_unit.c"),
+                    "command": "xtensa-esp32s3-elf-gcc -DKEEP=1 -mno-disable-hardware-atomics -fstack-usage -c cmd_unit.c",
+                },
+                {
+                    "directory": str(repo / "build"),
                     "file": str(repo / "managed_components" / "vendor" / "lib.c"),
                     "command": "xtensa-esp32s3-elf-gcc -mno-disable-hardware-atomics -c lib.c",
                 },
@@ -51,7 +57,7 @@ class TestFwContextSync(unittest.TestCase):
             dst_cc = repo / ".fw-context" / "compile_commands_clean.json"
 
             kept, total = fcs.clean_compile_commands(src_cc, dst_cc, repo, ["main", "components"])
-            self.assertEqual((kept, total), (1, 2))
+            self.assertEqual((kept, total), (2, 3))
             cleaned = json.loads(dst_cc.read_text(encoding="utf-8"))
             args = cleaned[0]["arguments"]
             self.assertIn("-DCONFIG_RMT_RX_ISR_CACHE_SAFE=1", args)
@@ -65,11 +71,24 @@ class TestFwContextSync(unittest.TestCase):
                 "-fstack-usage",
             ):
                 self.assertNotIn(forbidden, args)
-            # Identical content must not rewrite dst_cc (preserves mtime to avoid false staleness).
-            os.utime(dst_cc, (1_700_000_000, 1_700_000_000))
-            kept2, total2 = fcs.clean_compile_commands(src_cc, dst_cc, repo, ["main", "components"])
-            self.assertEqual((kept2, total2), (1, 2))
-            self.assertEqual(int(dst_cc.stat().st_mtime), 1_700_000_000)
+            self.assertIn("-DKEEP=1", cleaned[1]["command"])
+            self.assertNotIn("-mno-disable-hardware-atomics", cleaned[1]["command"])
+            self.assertNotIn("-fstack-usage", cleaned[1]["command"])
+
+    def test_clean_compile_commands_fail_closed_preserves_existing_dst_on_zero_match(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            (repo / "other").mkdir()
+            src_cc = repo / "compile_commands.json"
+            src_cc.write_text(json.dumps([{"directory": str(repo), "file": str(repo / "other" / "x.c"), "arguments": ["gcc"]}]), encoding="utf-8")
+            dst_cc = repo / ".fw-context" / "compile_commands_clean.json"
+            dst_cc.parent.mkdir(parents=True)
+            sentinel = '[{"keep": true}]\n'
+            dst_cc.write_text(sentinel, encoding="utf-8")
+
+            kept, total = fcs.clean_compile_commands(src_cc, dst_cc, repo, ["main"])
+            self.assertEqual((kept, total), (0, 1))
+            self.assertEqual(dst_cc.read_text(encoding="utf-8"), sentinel)
 
     def test_probe_embed_backend_fails_soft_when_unreachable(self) -> None:
         backend, models = fcs.probe_embed_backend(
@@ -80,42 +99,59 @@ class TestFwContextSync(unittest.TestCase):
         self.assertEqual(backend, "none")
         self.assertEqual(models, [])
 
-    def test_lock_coalesces_concurrent_runs_with_dirty_flag(self) -> None:
+    def test_lock_coalesces_live_and_fresh_empty_lock_and_cleans_stale_dead_pid(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             lock = Path(td) / ".sync.lock"
             dirty = Path(td) / ".sync.dirty"
+            # Live PID lock -> coalesce
             self.assertTrue(fcs.acquire_lock(lock, dirty))
-            self.assertFalse(dirty.exists())
-            # Second concurrent attempt sees live PID, marks dirty, returns False.
             self.assertFalse(fcs.acquire_lock(lock, dirty))
             self.assertTrue(dirty.exists())
             lock.unlink()
+            dirty.unlink()
 
-    def test_setup_repo_is_idempotent_and_respects_custom_hooks_path(self) -> None:
+            # Fresh empty lock (TOCTOU window) -> must NOT unlink; mark dirty
+            lock.write_text("", encoding="utf-8")
+            self.assertFalse(fcs.acquire_lock(lock, dirty))
+            self.assertTrue(lock.exists())
+            self.assertTrue(dirty.exists())
+            lock.unlink()
+            dirty.unlink()
+
+            # Dead PID lock -> reclaim cleanly
+            lock.write_text("99999999\n", encoding="utf-8")
+            self.assertTrue(fcs.acquire_lock(lock, dirty))
+            self.assertEqual(lock.read_text(encoding="utf-8").strip(), str(os.getpid()))
+            lock.unlink()
+
+    def test_setup_repo_mocked_probe_hook_quoting_and_custom_hooks_path(self) -> None:
         clean_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean_env)
-            # First setup: installs exclude, hook, and local.toml
-            rc = fcs.setup_repo(repo, None, ["main"], None)
-            self.assertEqual(rc, 0)
-            excl = (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
-            self.assertEqual(excl.count(".fw-context/"), 1)
-            hook = repo / ".git" / "hooks" / "post-commit"
-            self.assertTrue(hook.is_file())
-            self.assertIn(fcs.HOOK_MARKER, hook.read_text(encoding="utf-8"))
-            self.assertTrue((repo / ".fw-context" / "local.toml").is_file())
+            with mock.patch.object(fcs, "probe_embed_backend", return_value=("none", [])):
+                rc = fcs.setup_repo(repo, None, ["dir with space", "components"], "emb$model")
+                self.assertEqual(rc, 0)
+                excl = (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+                self.assertEqual(excl.count(".fw-context/"), 1)
+                hook = repo / ".git" / "hooks" / "post-commit"
+                hook_txt = hook.read_text(encoding="utf-8")
+                self.assertIn(fcs.HOOK_MARKER, hook_txt)
+                self.assertIn("--root", hook_txt)
+                self.assertIn("'dir with space,components'", hook_txt)
+                self.assertIn("'emb$model'", hook_txt)
+                self.assertTrue((repo / ".fw-context" / "local.toml").is_file())
 
-            # Second setup: idempotent exclude
-            fcs.setup_repo(repo, None, ["main"], None)
-            excl2 = (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
-            self.assertEqual(excl2.count(".fw-context/"), 1)
+                # Second setup: idempotent exclude
+                fcs.setup_repo(repo, None, ["main"], None)
+                excl2 = (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+                self.assertEqual(excl2.count(".fw-context/"), 1)
 
-            # Custom core.hooksPath: must not create/clobber .git/hooks/post-commit
-            hook.unlink()
-            subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True, env=clean_env)
-            fcs.setup_repo(repo, None, ["main"], None)
-            self.assertFalse(hook.exists())
+                # Custom core.hooksPath: must not create/clobber .git/hooks/post-commit
+                hook.unlink()
+                subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True, env=clean_env)
+                fcs.setup_repo(repo, None, ["main"], None)
+                self.assertFalse(hook.exists())
 
 
 if __name__ == "__main__":

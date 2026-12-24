@@ -91,6 +91,9 @@ def clean_compile_commands(
             item["command"] = " ".join(kept_toks) if os.name == "nt" else shlex.join(kept_toks)
         cleaned.append(item)
 
+    if not cleaned and raw:
+        return 0, len(raw)
+
     dst_cc.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(cleaned, indent=2) + "\n"
     if dst_cc.is_file() and dst_cc.read_text(encoding="utf-8") == payload:
@@ -178,6 +181,10 @@ def _pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
         return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
     except OSError:
         return False
 
@@ -193,8 +200,12 @@ def acquire_lock(lock_path: Path, dirty_path: Path) -> bool:
             return True
         except FileExistsError:
             try:
-                stale = (time.time() - lock_path.stat().st_mtime) > LOCK_STALE_SECS
+                age = time.time() - lock_path.stat().st_mtime
+                stale = age > LOCK_STALE_SECS
                 pid_txt = lock_path.read_text(encoding="utf-8").strip()
+                if not pid_txt and age < 5.0:
+                    dirty_path.write_text("1\n", encoding="utf-8")
+                    return False
                 pid = int(pid_txt) if pid_txt.isdigit() else -1
                 if stale or not _pid_alive(pid):
                     lock_path.unlink(missing_ok=True)
@@ -239,21 +250,23 @@ def setup_repo(
         if hook.is_file() and HOOK_MARKER not in hook.read_text(encoding="utf-8", errors="replace"):
             print(f"[WARN] Existing custom post-commit hook at {hook}; not overwriting")
         else:
-            cc_flag = f' --cc "{cc_arg.resolve().as_posix()}"' if cc_arg else ""
-            inc_arg = f" --include-dirs {','.join(include_dirs)}" if include_dirs else ""
-            emb_arg = f' --embed-model "{embed_model}"' if embed_model else ""
-            py_posix = Path(sys.executable).resolve().as_posix()
-            script_posix = Path(__file__).resolve().as_posix()
-            repo_posix = repo_root.resolve().as_posix()
+            cc_flag = f" --cc {shlex.quote(cc_arg.resolve().as_posix())}" if cc_arg else ""
+            inc_arg = f" --include-dirs {shlex.quote(','.join(include_dirs))}" if include_dirs else ""
+            emb_arg = f" --embed-model {shlex.quote(embed_model)}" if embed_model else ""
+            py_q = shlex.quote(Path(sys.executable).resolve().as_posix())
+            script_q = shlex.quote(Path(__file__).resolve().as_posix())
+            repo_q = shlex.quote(repo_root.resolve().as_posix())
+            fw_dir_q = shlex.quote((repo_root / ".fw-context").resolve().as_posix())
+            log_q = shlex.quote((repo_root / ".fw-context" / "last_sync.log").resolve().as_posix())
             body = (
                 "#!/bin/sh\n"
                 f"{HOOK_MARKER}\n"
-                "CHANGED=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null "
+                "CHANGED=$(git diff-tree --root --no-commit-id --name-only -r HEAD 2>/dev/null "
                 "| grep -E '\\.(c|h|cc|cpp|hpp)$|CMakeLists\\.txt$|sdkconfig|Kconfig')\n"
                 "[ -z \"$CHANGED\" ] && exit 0\n"
-                f"mkdir -p \"{repo_posix}/.fw-context\"\n"
-                f"\"{py_posix}\" -B \"{script_posix}\" --repo \"{repo_posix}\"{cc_flag}{inc_arg}{emb_arg} "
-                f">\"{repo_posix}/.fw-context/last_sync.log\" 2>&1 &\n"
+                f"mkdir -p {fw_dir_q}\n"
+                f"{py_q} -B {script_q} --repo {repo_q}{cc_flag}{inc_arg}{emb_arg} "
+                f">{log_q} 2>&1 &\n"
             )
             hook.parent.mkdir(parents=True, exist_ok=True)
             hook.write_text(body, encoding="utf-8", newline="\n")
