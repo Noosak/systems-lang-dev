@@ -73,6 +73,8 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
   - Once an OS async operation returns `PENDING`, drain completion on EVERY exit path—including error, cancellation, timeout, and `Drop`—before freeing, reusing, or unpinning buffers or control structs (e.g., blocking `GetOverlappedResult(..., TRUE)` after `CancelIoEx`, or reaping submitted `io_uring` CQEs).
   - If the I/O races cancellation and completes successfully, propagate the real completion status and byte count instead of discarding them as cancelled or timed out.
 
+- **Direct signature evolution (no parallel legacy shims)**: When upgrading an API to fix a concurrency, ABA, lifetime, or safety boundary, change the existing signature and delete the old one so the compiler catches every unmigrated production caller and test—never leave an unmigrated legacy function beside a test-only `*_v2`/`*_epoch` wrapper.
+
 ## Boundary & Stop Conditions
 
 - **Out of boundary**: Language-level tool checks (`clippy`, `clangd`, `godbolt`) do not verify hardware errata, analog bus behavior, or cross-thread protocol liveness alone.
