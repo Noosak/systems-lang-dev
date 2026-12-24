@@ -12,7 +12,7 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 3. **Assembly & compiler codegen (`compiler_explorer` MCP -> `godbolt.org`)**: When optimizing hot paths, checking whether abstractions inline away, verifying SIMD/branchless codegen, or comparing `rustc`/`gcc`/`clang`/cross-compilers, compile the snippet and inspect real assembly/LLVM IR.
 4. **Embedded C/C++ build-aware context (`fw_context` MCP, if enabled)**: For `#ifdef`-heavy firmware/OS trees, use `compile_commands.json` semantic indexing to verify active preprocessor branches.
    - Keep target repos unpolluted: onboard a repo once with `<plugin>/scripts/fw_context_sync.py --repo <dir> --setup` (strips GCC-only flags, probes local LM Studio/Ollama with fail-soft `--no-embeddings`, and installs a non-blocking local `post-commit` hook in `.git/hooks/`).
-   - Never call `reindex_file` per file during batch edits; only run a single `reindex_file(..., with_analysis=False)` if an intra-session query hits `stale` on a just-edited symbol. On `not current` or unindexed trees, fall back to live `serena` LSP instead of bulk `grep`/`read_file` scans; always anchor `semantic_search` hits via `lookup_symbol`/`find_callers` + `read_file`.
+   - Before dispatching `gate-auditor` after batch edits, run one full `fw_context_sync.py` pass (with embeddings, in parallel with final native tests) so the auditor gets a clean, zero-warning index and `post-commit` becomes a no-op; never call `reindex_file` per file. Use `serena` LSP on unindexed trees, and always anchor `semantic_search` hits via `lookup_symbol`/`find_callers` + `read_file`.
 
 ## Rust engineering standards
 

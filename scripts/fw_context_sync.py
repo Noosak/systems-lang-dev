@@ -92,8 +92,11 @@ def clean_compile_commands(
         cleaned.append(item)
 
     dst_cc.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(cleaned, indent=2) + "\n"
+    if dst_cc.is_file() and dst_cc.read_text(encoding="utf-8") == payload:
+        return len(cleaned), len(raw)
     tmp = dst_cc.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cleaned, indent=2) + "\n", encoding="utf-8", newline="\n")
+    tmp.write_text(payload, encoding="utf-8", newline="\n")
     os.replace(tmp, dst_cc)
     return len(cleaned), len(raw)
 

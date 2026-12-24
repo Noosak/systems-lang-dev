@@ -65,6 +65,11 @@ class TestFwContextSync(unittest.TestCase):
                 "-fstack-usage",
             ):
                 self.assertNotIn(forbidden, args)
+            # Identical content must not rewrite dst_cc (preserves mtime to avoid false staleness).
+            os.utime(dst_cc, (1_700_000_000, 1_700_000_000))
+            kept2, total2 = fcs.clean_compile_commands(src_cc, dst_cc, repo, ["main", "components"])
+            self.assertEqual((kept2, total2), (1, 2))
+            self.assertEqual(int(dst_cc.stat().st_mtime), 1_700_000_000)
 
     def test_probe_embed_backend_fails_soft_when_unreachable(self) -> None:
         backend, models = fcs.probe_embed_backend(
