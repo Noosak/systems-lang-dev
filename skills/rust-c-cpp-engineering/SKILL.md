@@ -28,7 +28,7 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 - **Standardized Rust test runner & declarative harnesses**:
   - Check in `.config/nextest.toml` with explicit per-test `slow-timeout` / `terminate-after` and leak detection (`cargo nextest run`, falling back cleanly to `cargo test --locked` when `cargo-nextest` is absent).
   - Replace repetitive copy-pasted `#[test]` permutations with declarative table-driven scenario macros and `proptest` / `loom` property harnesses.
-  - Provide a single deterministic project gate script (`CheckOnly` / `Fast` / `Full`) so low-context execution threads run standard gates without improvising flag combinations.
+  - Provide one deterministic project gate script with standard tiers (e.g., check/lint, fast unit tests, full suite) so low-context execution threads run standard gates without improvising flag combinations.
 - **Metamorphic & cross-peer loopback verification (anti-mock-drift)**:
   - Prefer `final_state(unbatched) == final_state(coalesced/chunked)` metamorphic properties and live localhost loopback against real compiled C/Rust peer binaries over call-count mocks (`mockall`) or snapshot `--accept` workflows.
   - Avoid `#[cfg(loom)]` production source pollution unless testing an isolated self-contained lock-free primitive crate.

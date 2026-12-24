@@ -1,6 +1,6 @@
 ---
 name: simulation-testing
-description: "Boardless software simulation, SIL closed-loop plant/FSM testing (motor control, digital power, control loops, fault protection), deterministic fault-injection testing (DST), fuzzing/Miri, QEMU/native_sim emulation, and live-hardware E2E/HIL integration test harnesses (shared-host resource conservation, target ResetRun teardown, and reset-cause/brown-out bisection). Use when testing state machines, control/protocol logic, or automated SIL/HIL benches."
+description: "Boardless software simulation, SIL closed-loop plant/FSM testing (motor control, digital power, control loops, fault protection), deterministic fault-injection testing (DST), fuzzing/Miri, QEMU/native_sim emulation, and live-hardware E2E/HIL integration test harnesses (shared-host resource conservation, target reset-and-run teardown, and reset-cause/brown-out bisection). Use when testing state machines, control/protocol logic, or automated SIL/HIL benches."
 ---
 
 # Boardless Simulation & SIL Testing Guide
@@ -30,7 +30,7 @@ For async/event-driven state machines, retry logic, and transport protocols:
 - **Virtual clock + seeded PRNG**: Never sleep in real wall-clock time; advance a virtual tick/clock explicitly and drive all fault injection (packet loss, reorder, duplication, link drop, timeout, jitter) from one logged `SEED`.
 - **100% replayable failures**: Always print the failing `SEED` and step count so re-running with the same seed reproduces the bug deterministically.
 - **Differential & property checks**: Compare the real implementation against a simple reference model across random valid/invalid command sequences (`proptest` in Rust, seeded driver loops in C/C++) and assert core invariants after every step.
-- **Partial-header continuity across non-terminal transitions**: For framed streams backed by an SPSC ring that stays open across pause/resume/reconfig transitions, explicitly test partial-header holds (`1..hdr_len-1` bytes already popped from the ring) across every non-terminal transition.
+- **Partial-header continuity across non-terminal transitions**: If a framed stream keeps its ring buffer open across pause/resume/reconfig transitions, explicitly test resuming after reading only part of a frame header (`1..hdr_len-1` bytes).
 - **Cross-peer zero-mock loopback co-simulation**:
   - When a host/client protocol stack pairs with a firmware/daemon peer that already compiles for host SIL, build a lightweight headless SIL peer executable bound to an ephemeral localhost UDP/TCP/pipe endpoint (`127.0.0.1:0` printing the bound port on stdout).
   - Drive real client <-> real peer sessions end-to-end without mocks to prevent cross-repo wire/credit/state drift.
@@ -71,7 +71,7 @@ State clearly what was simulated vs what still requires real silicon:
 - Seed / scenario matrix run, assertions checked, and any captured failure seed converted into a permanent regression test.
 - **Shared-host & HIL harness conservation**: On shared developer/CI hosts, snapshot baseline resources (virtual buses, ports, services), reclaim strictly owned IDs (`post == baseline`), and never issue global `all` detach/kill commands.
 - **Target reset & brown-out bisection**:
-  - When a test halts a target CPU or runs RAM loaders, issue a clean `ResetRun` in `finally` to restore normal target clock/execution state.
+  - When a test halts a target CPU or runs RAM loaders, reset and resume normal target CPU execution inside `finally` to restore clocks and run state.
   - When high-speed bursts drop out (`NO_ACK`) while single ID reads pass, read the target's hardware reset-cause register (`POR`/`BOR` brown-out flags) at low clock before retuning bus signal-integrity parameters.
 
 ## 6. Parallel & multi-agent test conflict isolation
@@ -80,7 +80,7 @@ Keep concurrent CI runners, multi-agent workers, and parallel test shards mutual
 - **Ephemeral ports & scoped temp paths**: Bind automated unit/SIL/co-simulation listeners to ephemeral loopback ports (`127.0.0.1:0` / `[::1]:0`) and print the assigned port; scope all temporary files, sockets, and named pipes under per-run `TempDir`/`tempfile` or PID/UUID-unique names (never fixed ports or shared `/tmp/<fixed>` paths).
 - **Pure-software default vs. locked HIL benches**:
   - Keep default `CTest`/`nextest` suites `100%` boardless and parallel-safe.
-  - Guard physical HIL/live-bench scripts (serial, USB, VHCI, debug probes) with an exclusive host-wide OS file lock (`<temp>/hil_<target_id>.lock` recording owner PID + bounded wait timeout), combined with `Baseline-Delta` teardown and `ResetRun`.
+  - Guard physical/virtual HIL bench scripts (serial, USB, virtual USB buses, debug probes) with an exclusive host-wide OS file lock (`<temp>/hil_<target_id>.lock` recording owner PID + bounded wait timeout), combined with snapshot-and-restore cleanup (`post == baseline`) and target reset-and-run.
 - **Isolated worker trees & output dirs**: Parallel writing workers use separate worktrees (`Workspace: "share"|"branch"`) and distinct build/target/model-checker output directories (including OS-temp `-metadir` for TLC) so concurrent builds never overwrite artifacts or pollute `git status`.
 - **No orphan daemons holding resources**: Always terminate spawned peer/bridge child processes inside `try/finally` and drain pipes via `communicate()` so failed assertions never leave background processes holding ports or hardware handles.
 
