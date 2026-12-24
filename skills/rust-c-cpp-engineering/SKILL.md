@@ -18,6 +18,7 @@ description: "Language engineering guide and MCP workflow for Rust, C, and C++ s
 
 - **Verification loop & build-matrix coverage**:
   - Run `cargo check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` (plus `cargo miri test` for isolated `unsafe` logic when available).
+  - Keep iteration output concise to save context: prefer `--message-format=short` for `cargo check`/`clippy` and `cargo nextest run` or `cargo test --locked -q` during inner edit loops, reserving full verbose logs for failing targets.
   - Verify `--no-default-features --all-targets` builds, gating feature-coupled tests/examples via `required-features` in `Cargo.toml`.
   - Type-check non-host OS conditional branches via `cargo check --target <triple>` whenever modifying multi-target code, or disclose uncompiled branches explicitly as `[Unverified Target Branch]`.
 - **Cohesion-first modularity (anti-shallow-split)**:
